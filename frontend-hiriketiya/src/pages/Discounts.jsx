@@ -18,6 +18,11 @@ const Discounts = () => {
   const [deleteRequests, setDeleteRequests] = useState([]);
   const [loadingDeletes, setLoadingDeletes] = useState(false);
 
+  // Charge Deletion Requests state (Extra Night / Extra Person)
+  const [chargeDeletionRequests, setChargeDeletionRequests] = useState([]);
+  const [loadingChargeDeletes, setLoadingChargeDeletes] = useState(false);
+  const [chargePropFilter, setChargePropFilter] = useState('ALL');
+
   const API_BASE = import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8080/api`;
 
   const fetchDiscountRequests = async () => {
@@ -32,6 +37,40 @@ const Discounts = () => {
       console.error('Error fetching discount requests:', err);
     } finally {
       setLoadingDiscounts(false);
+    }
+  };
+
+  const fetchChargeDeletionRequests = async (propFilter = chargePropFilter) => {
+    setLoadingChargeDeletes(true);
+    try {
+      const qs = propFilter !== 'ALL' ? `?propertyId=${propFilter}` : '';
+      const res = await fetch(`${API_BASE}/charges/delete-requests${qs}`);
+      if (res.ok) {
+        const data = await res.json();
+        setChargeDeletionRequests(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Error fetching charge deletion requests:', err);
+    } finally {
+      setLoadingChargeDeletes(false);
+    }
+  };
+
+  const handleChargeDeleteAction = async (id, action) => {
+    try {
+      const endpoint = action === 'APPROVED'
+        ? `${API_BASE}/charges/delete-requests/${id}/approve`
+        : `${API_BASE}/charges/delete-requests/${id}/reject`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewedBy: user?.username || 'Admin' })
+      });
+      if (!res.ok) throw new Error('Action failed');
+      toast.success(`Charge deletion ${action.toLowerCase()}!`);
+      fetchChargeDeletionRequests();
+    } catch (err) {
+      toast.error(err.message);
     }
   };
 
@@ -217,6 +256,26 @@ const Discounts = () => {
                 </span>
               )}
             </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('CHARGE_DELETIONS');
+                fetchChargeDeletionRequests();
+              }}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                activeTab === 'CHARGE_DELETIONS'
+                  ? 'bg-white text-amber-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
+              <span>Charge Deletions</span>
+              {chargeDeletionRequests.filter(r => r.status === 'PENDING').length > 0 && (
+                <span className="px-1.5 py-0.2 bg-amber-600 text-white rounded-full text-[10px]">
+                  {chargeDeletionRequests.filter(r => r.status === 'PENDING').length}
+                </span>
+              )}
+            </button>
           </div>
 
           {/* Admin Clear All History Button */}
@@ -390,6 +449,110 @@ const Discounts = () => {
                 ))}
               </tbody>
             </table>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'CHARGE_DELETIONS' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2 bg-slate-50">
+            <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider">Extra Night / Extra Person Deletion Requests</h2>
+            <div className="flex items-center gap-2">
+              <select
+                value={chargePropFilter}
+                onChange={(e) => {
+                  setChargePropFilter(e.target.value);
+                  fetchChargeDeletionRequests(e.target.value);
+                }}
+                className="text-xs font-bold border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700"
+              >
+                <option value="ALL">All Properties</option>
+                <option value="1">Property 1</option>
+                <option value="2">Property 2</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => fetchChargeDeletionRequests()}
+                className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 cursor-pointer"
+              >
+                <RefreshCw className={`h-4 w-4 ${loadingChargeDeletes ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          </div>
+          {chargeDeletionRequests.length === 0 ? (
+            <div className="p-10 text-center text-slate-400 text-xs font-semibold">No charge deletion requests found.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                    <th className="py-3 px-4">Guest & Ref</th>
+                    <th className="py-3 px-4">Charge Type</th>
+                    <th className="py-3 px-4">Amount</th>
+                    <th className="py-3 px-4">Staff Reason</th>
+                    <th className="py-3 px-4">Status</th>
+                    {isAdmin && <th className="py-3 px-4 text-right">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {chargeDeletionRequests.map((req) => (
+                    <tr key={req.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-800">{req.guestName || 'Guest'}</div>
+                        <div className="font-mono text-[11px] text-slate-500">{req.bookingRef} (Prop {req.propertyId || 1})</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${req.chargeType === 'EXTRA_NIGHT' ? 'bg-amber-100 text-amber-800' : 'bg-purple-100 text-purple-800'}`}>
+                          {req.chargeType === 'EXTRA_NIGHT' ? 'Extra Night' : 'Extra Person'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-800">
+                        {req.currency || 'USD'} {parseFloat(req.amount || 0).toFixed(2)}
+                        {req.hasPayments && (
+                          <div className="text-[10px] font-bold text-rose-600 mt-0.5">
+                            ⚠ Paid: {req.currency || 'USD'} {parseFloat(req.paidAmount || 0).toFixed(2)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 max-w-xs">
+                        <div>{req.reason}</div>
+                        <div className="text-[10px] text-slate-400">By {req.requestedBy}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          req.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
+                          req.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {req.status}
+                        </span>
+                      </td>
+                      {isAdmin && (
+                        <td className="py-3 px-4 text-right">
+                          {req.status === 'PENDING' && (
+                            <div className="inline-flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleChargeDeleteAction(req.id, 'APPROVED')}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleChargeDeleteAction(req.id, 'REJECTED')}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}

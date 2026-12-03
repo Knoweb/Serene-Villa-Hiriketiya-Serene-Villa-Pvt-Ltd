@@ -7,11 +7,18 @@ export default function SplitPaymentSection({
   splits,
   setSplits,
   currencyCode,
-  totalDue
+  totalDue,
+  bookingCurrency,
+  exchangeRate
 }) {
   const splitSum = splits.reduce((acc, s) => acc + (parseFloat(s.amountInCurrency) || 0), 0);
   const remaining = Math.max(0, (parseFloat(totalDue) || 0) - splitSum);
   const isOverpaid = (parseFloat(totalDue) || 0) > 0 && splitSum > (parseFloat(totalDue) || 0) + 0.01;
+  const exRateNum = parseFloat(exchangeRate) || 1;
+  const showConvertedPreview = bookingCurrency && currencyCode && bookingCurrency.toUpperCase() !== currencyCode.toUpperCase() && splitSum > 0 && exRateNum > 0;
+  const convertedToBookingCurr = showConvertedPreview
+    ? (currencyCode.toUpperCase() === 'LKR' ? splitSum / exRateNum : splitSum * exRateNum)
+    : splitSum;
 
   const handleAddRow = () => {
     setSplits([
@@ -173,6 +180,11 @@ export default function SplitPaymentSection({
                 : `Remaining: ${remaining.toFixed(2)} ${currencyCode}`}
             </span>
           </div>
+          {showConvertedPreview && (
+            <div className="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-1 rounded-lg text-center">
+              {currencyCode} {splitSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} @ {exRateNum} = {bookingCurrency} {convertedToBookingCurr.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} deducted from balance
+            </div>
+          )}
         </div>
       )}
     </div>

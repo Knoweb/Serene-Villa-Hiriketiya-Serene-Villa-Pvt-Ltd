@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { 
@@ -24,6 +24,38 @@ const Layout = ({ children }) => {
   const location = useLocation();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+
+  useEffect(() => {
+    if (user?.role !== 'ADMIN') return;
+    const API_BASE = import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8080/api`;
+    const fetchCounts = async () => {
+      try {
+        const [dRes, delRes, chgRes] = await Promise.all([
+          fetch(`${API_BASE}/discount-requests?status=PENDING`).catch(() => null),
+          fetch(`${API_BASE}/delete-requests?status=PENDING`).catch(() => null),
+          fetch(`${API_BASE}/charges/delete-requests?status=PENDING`).catch(() => null)
+        ]);
+        const dData = dRes && dRes.ok ? await dRes.json() : [];
+        const delData = delRes && delRes.ok ? await delRes.json() : [];
+        const chgData = chgRes && chgRes.ok ? await chgRes.json() : [];
+        setPendingApprovalsCount(
+          (Array.isArray(dData) ? dData.length : 0) +
+          (Array.isArray(delData) ? delData.length : 0) +
+          (Array.isArray(chgData) ? chgData.length : 0)
+        );
+      } catch (e) { console.error(e); }
+    };
+    fetchCounts();
+    const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const wsUrl = `${wsProto}://${window.location.hostname}:8080/ws/registrations`;
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+      ws.onmessage = () => fetchCounts();
+    } catch (e) { /* ignore */ }
+    return () => { if (ws) ws.close(); };
+  }, [user?.role]);
   
   // Custom personalization settings
   const [bgImage, setBgImage] = useState(() => localStorage.getItem('pms_custom_bg') || resortBgImg);
@@ -94,6 +126,11 @@ const Layout = ({ children }) => {
                        }`}
                     >
                       {item.name}
+                      {item.name === 'Approvals' && pendingApprovalsCount > 0 && (
+                        <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-black bg-rose-600 text-white rounded-full">
+                          {pendingApprovalsCount}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}
@@ -116,6 +153,11 @@ const Layout = ({ children }) => {
                        }`}
                     >
                       {item.name}
+                      {item.name === 'Approvals' && pendingApprovalsCount > 0 && (
+                        <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-black bg-rose-600 text-white rounded-full">
+                          {pendingApprovalsCount}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}

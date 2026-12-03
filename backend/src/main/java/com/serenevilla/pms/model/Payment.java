@@ -99,6 +99,9 @@ public class Payment {
     @Column(name = "is_split_payment")
     private Boolean isSplitPayment = false;
 
+    @Column(name = "base_equivalent_amount")
+    private Double baseEquivalentAmount;
+
     @Transient
     private String guestName;
 

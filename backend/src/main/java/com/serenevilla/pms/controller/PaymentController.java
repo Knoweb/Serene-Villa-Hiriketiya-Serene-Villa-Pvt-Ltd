@@ -60,6 +60,10 @@ public class PaymentController {
 
                     if (pList != null) {
                         for (Payment p : pList) {
+                            if (p.getBaseEquivalentAmount() != null && p.getBaseEquivalentAmount() > 0) {
+                                totalPaid += p.getBaseEquivalentAmount();
+                                continue;
+                            }
                             String pCurr = p.getCurrencyCode() != null ? p.getCurrencyCode() : (p.getCurrency() != null ? p.getCurrency() : bCurr);
                             double pAmt = p.getAmountInCurrency() > 0 ? p.getAmountInCurrency() : (p.getAmount() != null ? p.getAmount() : 0.0);
                             double pLkr = p.getConvertedAmountLkr() != null && p.getConvertedAmountLkr() > 0 ? p.getConvertedAmountLkr() : p.getAmountLkr();
@@ -198,11 +202,22 @@ public class PaymentController {
         String currency = request.getCurrency() != null && !request.getCurrency().trim().isEmpty()
                 ? request.getCurrency().trim().toUpperCase()
                 : (booking.getCurrency() != null ? booking.getCurrency().toUpperCase() : "USD");
+        String bCurr = booking.getCurrency() != null ? booking.getCurrency().trim().toUpperCase() : "USD";
         double exRate = (request.getExchangeRate() != null && request.getExchangeRate() > 0)
                 ? request.getExchangeRate()
-                : 1.0;
-        if ("LKR".equalsIgnoreCase(currency)) {
-            exRate = 1.0;
+                : 0.0;
+        if (exRate <= 0 && booking.getExchangeRate() != null && !booking.getExchangeRate().trim().isEmpty()) {
+            try {
+                double bRate = Double.parseDouble(booking.getExchangeRate().trim());
+                if (bRate > 0) exRate = bRate;
+            } catch (Exception ignored) {}
+        }
+        if (exRate <= 0) {
+            if ("LKR".equalsIgnoreCase(currency) && "LKR".equalsIgnoreCase(bCurr)) {
+                exRate = 1.0;
+            } else {
+                return ResponseEntity.badRequest().body(Map.of("message", "Exchange rate is required for foreign currency conversion"));
+            }
         }
         java.time.LocalDate payDate = request.getPaymentDate() != null ? request.getPaymentDate() : java.time.LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
@@ -229,7 +244,13 @@ public class PaymentController {
             p.setExchangeRate(exRate);
             p.setAmountInCurrency(item.getAmountInCurrency());
             p.setAmount(item.getAmountInCurrency());
-            double lkrAmt = item.getAmountInCurrency() * exRate;
+            double lkrAmt = "LKR".equalsIgnoreCase(currency)
+                    ? item.getAmountInCurrency()
+                    : (item.getAmountInCurrency() * exRate);
+            double baseEqAmt = currency.equalsIgnoreCase(bCurr)
+                    ? item.getAmountInCurrency()
+                    : ("LKR".equalsIgnoreCase(bCurr) ? lkrAmt : (exRate > 0 ? lkrAmt / exRate : item.getAmountInCurrency()));
+            p.setBaseEquivalentAmount(baseEqAmt);
             p.setAmountLkr(lkrAmt);
             p.setConvertedAmountLkr(lkrAmt);
             p.setPaymentDate(payDate);
@@ -346,6 +367,39 @@ public class PaymentController {
         }
         
         enforcePropertyId(payment);
+        if (payment.getBookingId() != null) {
+            com.serenevilla.pms.model.Booking b = bookingRepository.findById(payment.getBookingId()).orElse(null);
+            if (b != null) {
+                String bCurr = b.getCurrency() != null ? b.getCurrency().trim().toUpperCase() : "USD";
+                String pCurr = payment.getCurrencyCode() != null ? payment.getCurrencyCode().trim().toUpperCase()
+                        : (payment.getCurrency() != null ? payment.getCurrency().trim().toUpperCase() : bCurr);
+                double pExRate = payment.getExchangeRate() > 0 ? payment.getExchangeRate() : 0.0;
+                if (pExRate <= 0 && b.getExchangeRate() != null && !b.getExchangeRate().trim().isEmpty()) {
+                    try {
+                        double bRate = Double.parseDouble(b.getExchangeRate().trim());
+                        if (bRate > 0) {
+                            pExRate = bRate;
+                            payment.setExchangeRate(pExRate);
+                        }
+                    } catch (Exception ignored) {}
+                }
+                if (pExRate <= 0 && (!"LKR".equalsIgnoreCase(pCurr) || !"LKR".equalsIgnoreCase(bCurr))) {
+                    return ResponseEntity.badRequest().build();
+                }
+                if (pExRate <= 0) {
+                    pExRate = 1.0;
+                    payment.setExchangeRate(1.0);
+                }
+                if (payment.getBaseEquivalentAmount() == null) {
+                    double pAmt = payment.getAmountInCurrency() > 0 ? payment.getAmountInCurrency() : (payment.getAmount() != null ? payment.getAmount() : 0.0);
+                    double pLkr = payment.getConvertedAmountLkr() != null && payment.getConvertedAmountLkr() > 0 ? payment.getConvertedAmountLkr() : payment.getAmountLkr();
+                    double baseEq = pCurr.equalsIgnoreCase(bCurr)
+                            ? pAmt
+                            : ("LKR".equalsIgnoreCase(bCurr) ? pLkr : (pExRate > 0 ? (pLkr > 0 ? pLkr : pAmt) / pExRate : pAmt));
+                    payment.setBaseEquivalentAmount(baseEq);
+                }
+            }
+        }
         Payment saved = paymentRepository.save(payment);
 
         // Auto-generate or link official MM-XXX advance receipt

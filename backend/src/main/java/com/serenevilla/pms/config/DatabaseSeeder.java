@@ -105,6 +105,9 @@ public class DatabaseSeeder implements CommandLineRunner {
         try {
             jdbcTemplate.execute("ALTER TABLE receipts ADD COLUMN split_group_id VARCHAR(64) NULL");
         } catch (Exception ignored) {}
+        try {
+            jdbcTemplate.execute("ALTER TABLE payments ADD COLUMN base_equivalent_amount DOUBLE NULL");
+        } catch (Exception ignored) {}
 
         // Migration: Update manually created reservations with created_by = 'Staff'
         try {

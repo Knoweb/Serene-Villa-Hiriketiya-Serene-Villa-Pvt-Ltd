@@ -135,7 +135,7 @@ public class AnalyticsService {
                     exRate = Double.parseDouble(b.getExchangeRate().trim());
                 }
             } catch (Exception ignored) {}
-            if (exRate <= 0) exRate = 335.0;
+            if (exRate <= 0) exRate = 1.0;
             double amtLkr = "LKR".equals(bCurr) ? amt : (amt * exRate);
 
             if (bNum.matches(".*/\\d+N.*") || remarks.contains("EXTRA NIGHT")) {

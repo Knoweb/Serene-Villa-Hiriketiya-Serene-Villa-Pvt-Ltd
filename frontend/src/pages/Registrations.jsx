@@ -481,7 +481,7 @@ const Registrations = () => {
       const roomNums = booking.roomNumber.split(',').map(r => r.trim()).filter(Boolean);
       const numRooms = roomNums.length || 1;
       const curr = getBookingCurrency(booking);
-      const exRate = parseFloat(booking.exchangeRate || 335) || 335;
+      const exRate = parseFloat(booking.exchangeRate || 1) || 1;
       
       let total = parseFloat(booking.totalAmount || booking.amount || 0);
       if (curr === 'USD' && total > 20000 && exRate > 1) {
@@ -734,6 +734,22 @@ const Registrations = () => {
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedPaymentForReceipt, setSelectedPaymentForReceipt] = useState(null);
+  const [pendingChargeDeletionIds, setPendingChargeDeletionIds] = useState([]);
+  const [chargeDeleteModal, setChargeDeleteModal] = useState({ open: false, booking: null, reason: '', submitting: false });
+
+  const fetchPendingChargeDeletions = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/charges/delete-requests?status=PENDING`);
+      if (res.ok) {
+        const data = await res.json();
+        setPendingChargeDeletionIds((Array.isArray(data) ? data : []).map(r => r.bookingId));
+      }
+    } catch (e) { console.error(e); }
+  };
+
+  useEffect(() => {
+    fetchPendingChargeDeletions();
+  }, []);
 
   const [showOtherOptions, setShowOtherOptions] = useState(false);
   const [showExtraNightModal, setShowExtraNightModal] = useState(false);
@@ -3008,6 +3024,11 @@ const Registrations = () => {
                                       <span className="font-mono font-bold text-slate-800 text-[11px]">
                                         {extraB.bookingNumber}
                                       </span>
+                                      {(isExtraNight || isExtraPerson) && pendingChargeDeletionIds.includes(extraB.id) && (
+                                        <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                                          Pending Admin Approval
+                                        </span>
+                                      )}
                                     </div>
                                     <p className="text-[10px] text-slate-500 font-medium">
                                       Room: <span className="font-bold text-slate-700">{extraB.roomNumber || 'N/A'}</span> • Amount: <span className="font-bold text-emerald-700">{getBookingCurrency(extraB, selectedReg, bookingForm)} {parseFloat(extraB.totalAmount || extraB.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
@@ -3016,6 +3037,16 @@ const Registrations = () => {
 
                                   {/* Top Corner Paid/Unpaid Status & Invoice Actions */}
                                   <div className="flex items-center gap-1.5 flex-shrink-0">
+                                    {(isExtraNight || isExtraPerson) && !pendingChargeDeletionIds.includes(extraB.id) && (
+                                      <button
+                                        type="button"
+                                        title={user?.role === 'ADMIN' ? 'Delete Charge (Admin)' : 'Request Charge Deletion'}
+                                        onClick={() => setChargeDeleteModal({ open: true, booking: extraB, reason: '', submitting: false })}
+                                        className="p-1 text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 transition cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                     {!isDiscount && (
                                       isBillPaid ? (
                                         <span
@@ -3047,7 +3078,7 @@ const Registrations = () => {
                                               
                                               // 2. Automatically create a Payment record submitted to Accountant
                                               const bCurr = getBookingCurrency(extraB, selectedReg, bookingForm);
-                                              const exRate = parseFloat(associatedBooking?.exchangeRate || bookingForm.exchangeRate || 335);
+                                              const exRate = parseFloat(associatedBooking?.exchangeRate || bookingForm.exchangeRate || 1);
                                               const extraAmount = parseFloat(extraB.totalAmount || extraB.amount || 0);
                                               const extraAmountLkr = bCurr === 'LKR' ? extraAmount : (extraAmount * exRate);
                                               
@@ -3117,7 +3148,7 @@ const Registrations = () => {
                                         if (isDiscount) {
                                           const baseB = bookings.find(b => b.guestRegistrationId === selectedReg.id && (!b.bookingNumber || !b.bookingNumber.includes('/'))) || associatedBooking;
                                           const detectedCurr = getBookingCurrency(baseB || associatedBooking || extraB, selectedReg, bookingForm);
-                                          const detectedExRate = parseFloat(baseB?.exchangeRate || associatedBooking?.exchangeRate || bookingForm?.exchangeRate || 335);
+                                          const detectedExRate = parseFloat(baseB?.exchangeRate || associatedBooking?.exchangeRate || bookingForm?.exchangeRate || 1);
 
                                           const discPaymentMock = {
                                             id: `disc-${extraB.id}`,
@@ -3638,6 +3669,8 @@ const Registrations = () => {
                               setSplits={setSplitRows}
                               currencyCode={paymentForm.currencyCode || 'USD'}
                               totalDue={parseFloat(paymentForm.amount) || 0}
+                              bookingCurrency={paymentForm.currencyCode || 'USD'}
+                              exchangeRate={paymentForm.exchangeRate}
                             />
 
                             {!isSplitPayment && (
@@ -4234,7 +4267,7 @@ const Registrations = () => {
 
         const handleWhatsAppShare = () => {
           const bCurr = getBookingCurrency(associatedBooking, selectedReg, bookingForm);
-          const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking?.exchangeRate) || 335;
+          const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking?.exchangeRate) || 1;
           const totalBookingAmountLkr = bCurr === 'LKR' ? (associatedBooking?.totalAmount || 0) : ((associatedBooking?.totalAmount || 0) * exRate);
           
           const paymentsUpToThis = getVisiblePayments(advancePayments)
@@ -4388,7 +4421,7 @@ const Registrations = () => {
         // Robust currency detection matching the payment card
         const bCurrRender = getBookingCurrency(associatedBooking || baseBookingItem, selectedReg, bookingForm);
 
-        const exRateRender = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking?.exchangeRate) || parseFloat(bookingForm?.exchangeRate) || 335;
+        const exRateRender = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking?.exchangeRate) || parseFloat(bookingForm?.exchangeRate) || 1;
         const paymentsUpToThis = getVisiblePayments(advancePayments).filter(p => p.id <= selectedPaymentForReceipt.id);
         const totalPaidUpToThis = paymentsUpToThis.reduce((sum, p) => sum + (p.convertedAmountLkr || p.amountLkr || 0), 0);
         
@@ -6047,6 +6080,84 @@ const Registrations = () => {
                   Close
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Request Charge Deletion Modal */}
+      {chargeDeleteModal.open && chargeDeleteModal.booking && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4 border border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">
+                {user?.role === 'ADMIN' ? 'Delete Extra Charge (Admin)' : 'Request Charge Deletion'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setChargeDeleteModal({ open: false, booking: null, reason: '', submitting: false })}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="bg-slate-50 rounded-xl p-3 text-xs space-y-1 border border-slate-200">
+              <p><span className="font-bold text-slate-600">Ref:</span> <span className="font-mono font-bold text-slate-800">{chargeDeleteModal.booking.bookingNumber}</span></p>
+              <p><span className="font-bold text-slate-600">Amount:</span> <span className="font-bold text-emerald-700">{chargeDeleteModal.booking.currency || 'USD'} {parseFloat(chargeDeleteModal.booking.totalAmount || 0).toFixed(2)}</span></p>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                Reason for Deletion {user?.role !== 'ADMIN' && <span className="text-rose-500">*</span>}
+              </label>
+              <textarea
+                rows={3}
+                value={chargeDeleteModal.reason}
+                onChange={(e) => setChargeDeleteModal(prev => ({ ...prev, reason: e.target.value }))}
+                placeholder="Enter reason for removing this charge..."
+                className="w-full border border-slate-300 rounded-xl p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setChargeDeleteModal({ open: false, booking: null, reason: '', submitting: false })}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={chargeDeleteModal.submitting}
+                onClick={async () => {
+                  if (user?.role !== 'ADMIN' && !chargeDeleteModal.reason.trim()) {
+                    toast.error('Please enter a reason for deletion.');
+                    return;
+                  }
+                  setChargeDeleteModal(prev => ({ ...prev, submitting: true }));
+                  try {
+                    const res = await fetch(`${API_BASE}/charges/${chargeDeleteModal.booking.id}/delete-request`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        role: user?.role || 'FRONT_OFFICER',
+                        requestedBy: user?.username || 'Staff',
+                        reason: chargeDeleteModal.reason.trim()
+                      })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.message || 'Failed to submit deletion request');
+                    toast.success(data.message || 'Submitted successfully');
+                    setChargeDeleteModal({ open: false, booking: null, reason: '', submitting: false });
+                    fetchPendingChargeDeletions();
+                  } catch (err) {
+                    toast.error(err.message);
+                    setChargeDeleteModal(prev => ({ ...prev, submitting: false }));
+                  }
+                }}
+                className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+              >
+                {chargeDeleteModal.submitting ? 'Submitting...' : (user?.role === 'ADMIN' ? 'Delete Now' : 'Submit Request')}
+              </button>
             </div>
           </div>
         </div>

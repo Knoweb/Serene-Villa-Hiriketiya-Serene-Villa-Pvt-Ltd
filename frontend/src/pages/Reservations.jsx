@@ -783,7 +783,7 @@ const Reservations = () => {
     if (!selectedReg) return;
     const associatedB = getBookingForReg(selectedReg.id);
     const baseCurr = (associatedB?.currency || confirmationData?.currency || 'USD').toUpperCase();
-    const exRate = parseFloat(associatedB?.exchangeRate || confirmationData?.exchangeRate) || 300;
+    const exRate = parseFloat(associatedB?.exchangeRate || confirmationData?.exchangeRate) || 1;
     const baseTotal = parseFloat(associatedB?.totalAmount || confirmationData?.totalPrice || 0);
     const baseAdvance = Math.round(baseTotal * 0.5 * 100) / 100;
 
@@ -840,7 +840,7 @@ const Reservations = () => {
     if (!selectedBank) return;
 
     const newCurrency = selectedBank.currency;
-    const exRate = parseFloat(advanceFormData.exchangeRate) || 300;
+    const exRate = parseFloat(advanceFormData.exchangeRate) || 1;
     const baseTotal = parseFloat(advanceFormData.baseTotalAmount || 0);
     const baseAdvance = parseFloat(advanceFormData.baseAdvanceAmount || 0);
     const baseCurr = (advanceFormData.baseCurrency || 'USD').toUpperCase();
@@ -1169,7 +1169,7 @@ const Reservations = () => {
       const roomNums = booking.roomNumber.split(',').map(r => r.trim());
       const numRooms = roomNums.length;
       const curr = getBookingCurrency(booking);
-      const exRate = parseFloat(booking.exchangeRate || 335) || 335;
+      const exRate = parseFloat(booking.exchangeRate || 1) || 1;
       
       let total = booking.totalAmount || 0;
       if (curr === 'USD' && total > 20000 && exRate > 1) {
@@ -1278,7 +1278,7 @@ const Reservations = () => {
       setPaymentForm(prev => ({
         ...prev,
         currencyCode: 'USD',
-        exchangeRate: 300
+        exchangeRate: ''
       }));
       setBankSlipForm({
         bankKey: 'USD_PB',
@@ -2241,7 +2241,7 @@ const Reservations = () => {
         return sum + basePaid + otherInBCurr;
       }, 0);
       const remainingBal = Math.max(0, totalAmt - totalPaidInBCurr);
-      const savedRate = parseFloat(associatedBooking.exchangeRate) || (bCurr === 'USD' ? 335 : bCurr === 'EUR' ? 360 : bCurr === 'AUD' ? 220 : 1);
+      const savedRate = parseFloat(associatedBooking.exchangeRate) || (bCurr === 'USD' ? '' : bCurr === 'EUR' ? 360 : bCurr === 'AUD' ? 220 : 1);
       setPaymentForm(prev => ({
         ...prev,
         amount: remainingBal > 0 ? remainingBal.toFixed(2) : '',
@@ -3473,7 +3473,7 @@ const Reservations = () => {
                     // Auto-fill amount when switching to FULL tab
                     const handleTabChange = (tab) => {
                       setPaymentTab(tab);
-                      const bRate = parseFloat(associatedBooking.exchangeRate) || (bCurr === 'USD' ? 300 : bCurr === 'EUR' ? 325 : bCurr === 'AUD' ? 220 : 1);
+                      const bRate = parseFloat(associatedBooking.exchangeRate) || (bCurr === 'USD' ? '' : bCurr === 'EUR' ? 325 : bCurr === 'AUD' ? 220 : 1);
                       if (tab === 'FULL') {
                         setPaymentForm(prev => ({ 
                           ...prev, 
@@ -3604,6 +3604,8 @@ const Reservations = () => {
                               setSplits={setSplitRows}
                               currencyCode={paymentForm.currencyCode || bCurr || 'USD'}
                               totalDue={parseFloat(paymentForm.amount) || 0}
+                              bookingCurrency={bCurr || 'USD'}
+                              exchangeRate={paymentForm.exchangeRate}
                             />
 
                             {!isSplitPayment && (
@@ -4310,7 +4312,7 @@ const Reservations = () => {
 
         const handleWhatsAppShare = () => {
           const bCurr = getBookingCurrency(associatedBooking);
-          const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking.exchangeRate) || 335;
+          const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking.exchangeRate) || 1;
           const totalBookingAmountLkr = bCurr === 'LKR' ? (associatedBooking.totalAmount || 0) : ((associatedBooking.totalAmount || 0) * exRate);
           
           const paymentsList = advancePayments || [];
@@ -4469,7 +4471,7 @@ const Reservations = () => {
         const cardFeeVal = cardFeeMatch ? parseFloat(cardFeeMatch[1]) : 0;
         
         const bCurr = getBookingCurrency(associatedBooking);
-        const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking.exchangeRate) || 335;
+        const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking.exchangeRate) || 1;
         const dispCurr = forceReceiptLkr ? 'LKR' : bCurr;
         const convFactor = (forceReceiptLkr && bCurr !== 'LKR') ? exRate : 1;
 
@@ -4736,7 +4738,7 @@ const Reservations = () => {
                     {/* Right Column: Numeric breakdown */}
                     {(() => {
                       const bCurr = getBookingCurrency(associatedBooking);
-                      const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking.exchangeRate) || 335;
+                      const exRate = parseFloat(selectedPaymentForReceipt.exchangeRate) || parseFloat(associatedBooking.exchangeRate) || 1;
                       const dispCurr = forceReceiptLkr ? 'LKR' : bCurr;
 
                       const totAmt = forceReceiptLkr && bCurr !== 'LKR' ? (associatedBooking.totalAmount || 0) * exRate : (associatedBooking.totalAmount || 0);
@@ -5192,7 +5194,7 @@ const Reservations = () => {
                         value={advanceFormData.advanceAmount}
                         onChange={(e) => {
                           const val = parseFloat(e.target.value) || 0;
-                          const exRate = parseFloat(advanceFormData.exchangeRate) || 335;
+                          const exRate = parseFloat(advanceFormData.exchangeRate) || 1;
                           const baseAdv = advanceFormData.currency === 'LKR' ? (val / exRate) : val;
                           setAdvanceFormData({
                             ...advanceFormData,
