@@ -22,6 +22,15 @@ public class DeleteRequestController {
     @Autowired
     private GuestRegistrationService guestRegistrationService;
 
+    @Autowired
+    private com.serenevilla.pms.repository.BookingRepository bookingRepository;
+
+    @Autowired
+    private com.serenevilla.pms.repository.PaymentRepository paymentRepository;
+
+    @Autowired
+    private com.serenevilla.pms.repository.ReceiptRepository receiptRepository;
+
     // Get all delete requests
     @GetMapping
     public ResponseEntity<List<DeleteRequest>> getAllDeleteRequests(
@@ -58,11 +67,49 @@ public class DeleteRequestController {
 
     // Approve delete request (Admin Only) -> Cascades delete to registration/booking
     @PutMapping("/{id}/approve")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> approveDeleteRequest(
             @PathVariable(name = "id") Long id,
             @RequestParam(name = "approvedBy", defaultValue = "Admin") String approvedBy) {
         return deleteRequestRepository.findById(id).map(req -> {
             try {
+                java.util.Set<Long> bookingIdsToClean = new java.util.HashSet<>();
+                if (req.getBookingId() != null) bookingIdsToClean.add(req.getBookingId());
+                if (req.getRegistrationId() != null) {
+                    List<com.serenevilla.pms.model.Booking> regBookings = bookingRepository.findByGuestRegistrationId(req.getRegistrationId());
+                    if (regBookings != null) {
+                        for (com.serenevilla.pms.model.Booking b : regBookings) {
+                            bookingIdsToClean.add(b.getId());
+                        }
+                    }
+                }
+
+                for (Long bId : bookingIdsToClean) {
+                    List<com.serenevilla.pms.model.Payment> payments = paymentRepository.findByBookingId(bId);
+                    if (payments != null && !payments.isEmpty()) {
+                        boolean hasAccepted = payments.stream()
+                                .anyMatch(p -> p.getAccountantTransferStatus() == com.serenevilla.pms.model.AccountantTransferStatus.ACCEPTED);
+                        if (hasAccepted) {
+                            return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
+                                    .body(Map.of("message", "Cannot delete booking: associated payment has already been accepted by the Accountant"));
+                        }
+                    }
+                }
+
+                for (Long bId : bookingIdsToClean) {
+                    List<com.serenevilla.pms.model.Payment> payments = paymentRepository.findByBookingId(bId);
+                    if (payments != null && !payments.isEmpty()) {
+                        for (com.serenevilla.pms.model.Payment p : payments) {
+                            receiptRepository.findByPaymentId(p.getId()).ifPresent(receiptRepository::delete);
+                        }
+                        paymentRepository.deleteAll(payments);
+                    }
+                    if (bookingRepository.existsById(bId)) {
+                        bookingRepository.deleteById(bId);
+                    }
+                }
+
                 // Delete actual registration if present
                 if (req.getRegistrationId() != null) {
                     try {
@@ -86,6 +133,7 @@ public class DeleteRequestController {
 
     // Reject delete request (Admin Only)
     @PutMapping("/{id}/reject")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> rejectDeleteRequest(
             @PathVariable(name = "id") Long id,
             @RequestParam(name = "rejectedBy", defaultValue = "Admin") String rejectedBy) {

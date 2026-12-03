@@ -20,6 +20,9 @@ public class AuthController {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private com.serenevilla.pms.config.JwtUtil jwtUtil;
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, Object> credentials) {
         String username = (String) credentials.get("username");
@@ -75,13 +78,12 @@ public class AuthController {
             }
         }
         
-        // Generate secure session token with property and role context
-        String secureToken = java.util.UUID.randomUUID().toString().replace("-", "");
+        String jwtToken = jwtUtil.generateToken(user.getUsername(), user.getRole().name());
         
         return ResponseEntity.ok(Map.of(
             "username", user.getUsername(),
             "role", user.getRole().name(),
-            "token", "sv-auth-" + secureToken,
+            "token", jwtToken,
             "propertyId", user.getPropertyId() != null ? user.getPropertyId() : (requestPropertyId != null ? requestPropertyId : 1L)
         ));
     }

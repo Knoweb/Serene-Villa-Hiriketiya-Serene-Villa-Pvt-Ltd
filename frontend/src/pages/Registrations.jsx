@@ -735,6 +735,7 @@ const Registrations = () => {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedPaymentForReceipt, setSelectedPaymentForReceipt] = useState(null);
   const [pendingChargeDeletionIds, setPendingChargeDeletionIds] = useState([]);
+  const [subBookingPayments, setSubBookingPayments] = useState([]);
   const [chargeDeleteModal, setChargeDeleteModal] = useState({ open: false, booking: null, reason: '', submitting: false });
 
   const fetchPendingChargeDeletions = async () => {
@@ -3144,7 +3145,7 @@ const Registrations = () => {
 
                                     <button
                                       type="button"
-                                      onClick={() => {
+                                      onClick={async () => {
                                         if (isDiscount) {
                                           const baseB = bookings.find(b => b.guestRegistrationId === selectedReg.id && (!b.bookingNumber || !b.bookingNumber.includes('/'))) || associatedBooking;
                                           const detectedCurr = getBookingCurrency(baseB || associatedBooking || extraB, selectedReg, bookingForm);
@@ -3184,7 +3185,28 @@ const Registrations = () => {
 
                                           const isPaidSub = extraB.paymentStatus === 'Paid';
                                           const subTotal = parseFloat(extraB.totalAmount || extraB.amount || 0);
-                                          const subPaymentMock = {
+                                          let realPayment = null;
+                                          let officialReceiptNum = isPaidSub ? 'PENDING' : 'DRAFT / UNPAID';
+                                          try {
+                                            const pRes = await fetch(`${API_BASE}/payments/booking/${extraB.id}`);
+                                            if (pRes.ok) {
+                                              const pList = await pRes.json();
+                                              if (Array.isArray(pList) && pList.length > 0) {
+                                                setSubBookingPayments(pList);
+                                                realPayment = pList[pList.length - 1];
+                                                officialReceiptNum = realPayment.receiptNumber;
+                                                if (!officialReceiptNum || !/^\d{2}-\d{3,}$/.test(officialReceiptNum)) {
+                                                  const rRes = await fetch(`${API_BASE}/receipts/payment/${realPayment.id}`, { method: 'POST' });
+                                                  if (rRes.ok) {
+                                                    const rData = await rRes.json();
+                                                    if (rData?.receiptNumber) officialReceiptNum = rData.receiptNumber;
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          } catch (err) { console.error(err); }
+
+                                          const subPaymentObj = realPayment || {
                                             id: `extra-${extraB.id}`,
                                             bookingId: extraB.id,
                                             amount: isPaidSub ? subTotal : 0,
@@ -3198,14 +3220,14 @@ const Registrations = () => {
                                             referenceNumber: extraB.bookingNumber,
                                             remarks: extraB.remarks || `${badgeTitle} Bill`
                                           };
-                                          setSelectedPaymentForReceipt(subPaymentMock);
+                                          setSelectedPaymentForReceipt(subPaymentObj);
                                           setReceiptData({
-                                            receiptNumber: `BILL-${extraB.bookingNumber.replace('/', '-')}`,
-                                            generatedAt: new Date().toISOString(),
+                                            receiptNumber: officialReceiptNum || 'DRAFT / UNPAID',
+                                            generatedAt: realPayment?.createdAt || new Date().toISOString(),
                                             guestName: selectedReg.guestName,
                                             bookingRef: extraB.bookingNumber,
                                             roomNumber: extraB.roomNumber,
-                                            paymentMethod: detectedMethod,
+                                            paymentMethod: realPayment?.paymentMethod || detectedMethod,
                                             paymentStatus: extraB.paymentStatus || 'Unpaid',
                                             totalAmount: subTotal,
                                             bookingCurrency: getBookingCurrency(extraB, selectedReg, bookingForm)
@@ -4309,8 +4331,9 @@ const Registrations = () => {
 
           const paymentMethodDisplay = (() => {
             const sId = selectedPaymentForReceipt?.splitGroupId;
-            if (sId && Array.isArray(advancePayments)) {
-              const siblings = advancePayments.filter(p => p.splitGroupId === sId);
+            const rNum = selectedPaymentForReceipt?.receiptNumber;
+            if (sId && rNum && Array.isArray(advancePayments)) {
+              const siblings = advancePayments.filter(p => p.splitGroupId === sId && p.receiptNumber === rNum);
               if (siblings.length > 1) {
                 return siblings.map(p => `${p.paymentMethod} (${Number(p.amountInCurrency || p.amount || 0).toFixed(2)})`).join(' + ');
               }
@@ -4610,6 +4633,7 @@ const Registrations = () => {
               <button 
                 onClick={() => {
                   setShowReceiptModal(false);
+                  setSubBookingPayments([]);
                   if (isFinalPayment) navigate('/handover');
                 }}
                 className="no-print-close-btn absolute top-3 right-3 text-slate-400 hover:text-slate-650 p-1 bg-slate-50 hover:bg-slate-100 rounded-lg transition print:hidden"
@@ -4617,6 +4641,34 @@ const Registrations = () => {
               >
                 <X className="h-4 w-4" />
               </button>
+
+              {subBookingPayments.length > 1 && (
+                <div className="mb-3 pb-2.5 border-b border-slate-200 flex items-center gap-2 flex-wrap print:hidden">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Split Receipts:</span>
+                  {subBookingPayments.map((leg) => (
+                    <button
+                      key={leg.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPaymentForReceipt(leg);
+                        setReceiptData(prev => ({
+                          ...prev,
+                          receiptNumber: leg.receiptNumber || prev?.receiptNumber,
+                          paymentMethod: leg.paymentMethod,
+                          generatedAt: leg.createdAt || prev?.generatedAt
+                        }));
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        selectedPaymentForReceipt?.id === leg.id
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
+                      {leg.receiptNumber || `#${leg.id}`} ({String(leg.paymentMethod || 'Cash').toUpperCase()})
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Header Section */}
               <div className="flex justify-between items-start border-b-2 border-emerald-800 pb-3 mb-4">

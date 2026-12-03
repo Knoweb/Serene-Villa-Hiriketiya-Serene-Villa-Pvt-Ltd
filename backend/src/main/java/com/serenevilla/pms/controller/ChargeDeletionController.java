@@ -1,12 +1,14 @@
 package com.serenevilla.pms.controller;
 
 import com.serenevilla.pms.handler.RegistrationWebSocketHandler;
+import com.serenevilla.pms.model.AccountantTransferStatus;
 import com.serenevilla.pms.model.Booking;
 import com.serenevilla.pms.model.ChargeDeletionRequest;
 import com.serenevilla.pms.model.Payment;
 import com.serenevilla.pms.repository.BookingRepository;
 import com.serenevilla.pms.repository.ChargeDeletionRequestRepository;
 import com.serenevilla.pms.repository.PaymentRepository;
+import com.serenevilla.pms.repository.ReceiptRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,8 +33,29 @@ public class ChargeDeletionController {
     @Autowired
     private PaymentRepository paymentRepository;
 
+    @Autowired
+    private ReceiptRepository receiptRepository;
+
     @Autowired(required = false)
     private RegistrationWebSocketHandler webSocketHandler;
+
+    private ResponseEntity<?> validateAndCleanupPayments(Long bookingId) {
+        if (bookingId == null) return null;
+        List<Payment> payments = paymentRepository.findByBookingId(bookingId);
+        if (payments != null && !payments.isEmpty()) {
+            boolean hasAccepted = payments.stream()
+                    .anyMatch(p -> p.getAccountantTransferStatus() == AccountantTransferStatus.ACCEPTED);
+            if (hasAccepted) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of("message", "Cannot delete charge: associated payment has already been handed over and accepted by the Accountant"));
+            }
+            for (Payment p : payments) {
+                receiptRepository.findByPaymentId(p.getId()).ifPresent(receiptRepository::delete);
+            }
+            paymentRepository.deleteAll(payments);
+        }
+        return null;
+    }
 
     @PostMapping("/{bookingId}/delete-request")
     @Transactional
@@ -53,6 +76,9 @@ public class ChargeDeletionController {
         Long enforcedPropId = subBooking.getPropertyId() != null ? subBooking.getPropertyId() : 1L;
 
         if ("ADMIN".equalsIgnoreCase(role)) {
+            ResponseEntity<?> blockRes = validateAndCleanupPayments(subBooking.getId());
+            if (blockRes != null) return blockRes;
+
             ChargeDeletionRequest audit = new ChargeDeletionRequest();
             audit.setPropertyId(enforcedPropId);
             audit.setBookingId(subBooking.getId());
@@ -138,6 +164,7 @@ public class ChargeDeletionController {
     }
 
     @PostMapping("/delete-requests/{requestId}/approve")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public ResponseEntity<?> approveDeleteRequest(
             @PathVariable(name = "requestId") Long requestId,
@@ -154,6 +181,8 @@ public class ChargeDeletionController {
         String adminComment = (body != null && body.get("adminComment") != null) ? body.get("adminComment").toString() : "";
 
         if (req.getBookingId() != null && bookingRepository.existsById(req.getBookingId())) {
+            ResponseEntity<?> blockRes = validateAndCleanupPayments(req.getBookingId());
+            if (blockRes != null) return blockRes;
             bookingRepository.deleteById(req.getBookingId());
         }
 
@@ -168,6 +197,7 @@ public class ChargeDeletionController {
     }
 
     @PostMapping("/delete-requests/{requestId}/reject")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public ResponseEntity<?> rejectDeleteRequest(
             @PathVariable(name = "requestId") Long requestId,

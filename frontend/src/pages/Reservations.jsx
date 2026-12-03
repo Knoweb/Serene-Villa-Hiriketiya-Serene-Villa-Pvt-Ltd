@@ -4356,8 +4356,9 @@ const Reservations = () => {
 
           const paymentMethodDisplay = (() => {
             const sId = selectedPaymentForReceipt?.splitGroupId;
-            if (sId && Array.isArray(advancePayments)) {
-              const siblings = advancePayments.filter(p => p.splitGroupId === sId);
+            const rNum = selectedPaymentForReceipt?.receiptNumber;
+            if (sId && rNum && Array.isArray(advancePayments)) {
+              const siblings = advancePayments.filter(p => p.splitGroupId === sId && p.receiptNumber === rNum);
               if (siblings.length > 1) {
                 return siblings.map(p => `${p.paymentMethod} (${Number(p.amountInCurrency || p.amount || 0).toFixed(2)})`).join(' + ');
               }

@@ -80,9 +80,6 @@ public class BillingController {
                     .map(com.serenevilla.pms.model.GuestRegistration::getPropertyId)
                     .orElse(null);
         }
-        if (pPropId == null) {
-            pPropId = 1L;
-        }
         return propertyId.equals(pPropId);
     }
 
@@ -232,6 +229,7 @@ public class BillingController {
     }
 
     @PostMapping("/accept")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<?> acceptTransactions(@RequestBody Map<String, Object> request) {
         Object rawIdsObj = request.get("invoiceIds");
         if (!(rawIdsObj instanceof List)) {
@@ -258,6 +256,7 @@ public class BillingController {
     }
 
     @PostMapping("/reject")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<?> rejectTransactions(@RequestBody Map<String, Object> request) {
         Object rawIdsObj = request.get("invoiceIds");
         String reason = (String) request.get("reason");

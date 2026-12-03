@@ -225,7 +225,7 @@ public class PaymentController {
         Long regId = request.getGuestRegistrationId() != null ? request.getGuestRegistrationId() : booking.getGuestRegistrationId();
 
         List<Payment> savedPayments = new java.util.ArrayList<>();
-        String sharedReceiptNumber = null;
+        List<String> receiptNumbers = new java.util.ArrayList<>();
 
         for (int i = 0; i < request.getSplits().size(); i++) {
             com.serenevilla.pms.dto.SplitPaymentRequestDTO.SplitItemDTO item = request.getSplits().get(i);
@@ -270,22 +270,16 @@ public class PaymentController {
             }
             p.setRemarks(remarksBuilder.toString().trim());
 
-            if (sharedReceiptNumber != null) {
-                p.setReceiptNumber(sharedReceiptNumber);
-            }
-
             Payment saved = paymentRepository.save(p);
 
-            if (i == 0) {
-                try {
-                    com.serenevilla.pms.model.Receipt r = receiptService.getOrCreateAdvanceReceipt(saved);
-                    if (r != null && r.getReceiptNumber() != null) {
-                        sharedReceiptNumber = r.getReceiptNumber();
-                        saved.setReceiptNumber(sharedReceiptNumber);
-                    }
-                } catch (Exception e) {
-                    System.err.println("Note: split receipt generation: " + e.getMessage());
+            try {
+                com.serenevilla.pms.model.Receipt r = receiptService.getOrCreateAdvanceReceipt(saved);
+                if (r != null && r.getReceiptNumber() != null) {
+                    saved.setReceiptNumber(r.getReceiptNumber());
+                    receiptNumbers.add(r.getReceiptNumber());
                 }
+            } catch (Exception e) {
+                System.err.println("Note: split receipt generation: " + e.getMessage());
             }
             savedPayments.add(saved);
         }
@@ -297,7 +291,8 @@ public class PaymentController {
         }
         return ResponseEntity.ok(Map.of(
                 "splitGroupId", splitGroupId,
-                "receiptNumber", sharedReceiptNumber != null ? sharedReceiptNumber : "",
+                "receiptNumbers", receiptNumbers,
+                "receiptNumber", !receiptNumbers.isEmpty() ? receiptNumbers.get(0) : "",
                 "totalSplitInCurrency", totalSplitInCurrency,
                 "payments", savedPayments
         ));

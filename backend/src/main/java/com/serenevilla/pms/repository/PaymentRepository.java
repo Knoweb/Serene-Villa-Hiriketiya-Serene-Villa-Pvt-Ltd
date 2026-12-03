@@ -12,7 +12,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByPropertyIdAndAccountantTransferStatus(Long propertyId, AccountantTransferStatus accountantTransferStatus);
     List<Payment> findBySplitGroupId(String splitGroupId);
 
-    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(COALESCE(NULLIF(p.amountLkr, 0), NULLIF(p.convertedAmountLkr, 0), NULLIF(p.amountInCurrency * CASE WHEN p.exchangeRate > 0 THEN p.exchangeRate ELSE 1.0 END, 0), NULLIF(p.amount, 0), 0)), 0) FROM Payment p WHERE (:propertyId IS NULL OR p.propertyId = :propertyId OR (p.propertyId IS NULL AND :propertyId = 1))")
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(COALESCE(NULLIF(p.amountLkr, 0), NULLIF(p.convertedAmountLkr, 0), NULLIF(p.amountInCurrency * CASE WHEN p.exchangeRate > 0 THEN p.exchangeRate ELSE 1.0 END, 0), NULLIF(p.amount, 0), 0)), 0) FROM Payment p WHERE (:propertyId IS NULL OR p.propertyId = :propertyId)")
     Double sumTotalRevenueByPropertyId(@org.springframework.data.repository.query.Param("propertyId") Long propertyId);
 
     @org.springframework.data.jpa.repository.Query("SELECT p.receiptNumber FROM Payment p WHERE p.receiptNumber LIKE :prefixPattern")
