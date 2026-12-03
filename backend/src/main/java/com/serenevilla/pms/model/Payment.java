@@ -17,7 +17,8 @@ import java.time.LocalDateTime;
         @Index(name = "idx_payments_prop_date", columnList = "property_id, paymentDate"),
         @Index(name = "idx_payments_prop_guest_reg", columnList = "property_id, guest_registration_id"),
         @Index(name = "idx_payment_hidden", columnList = "is_hidden_from_front_office"),
-        @Index(name = "idx_payment_property", columnList = "property_id")
+        @Index(name = "idx_payment_property", columnList = "property_id"),
+        @Index(name = "idx_payment_split_group", columnList = "split_group_id")
     }
 )
 @Data
@@ -91,6 +92,12 @@ public class Payment {
 
     @Column(name = "is_hidden_from_front_office")
     private Boolean isHiddenFromFrontOffice = false;
+
+    @Column(name = "split_group_id", length = 64)
+    private String splitGroupId;
+
+    @Column(name = "is_split_payment")
+    private Boolean isSplitPayment = false;
 
     @Transient
     private String guestName;

@@ -166,6 +166,122 @@ public class PaymentController {
         return ResponseEntity.ok(saved);
     }
 
+    @PostMapping("/split")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<?> createSplitPayment(@RequestBody com.serenevilla.pms.dto.SplitPaymentRequestDTO request) {
+        if (request == null || request.getBookingId() == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "bookingId is required"));
+        }
+        if (request.getSplits() == null || request.getSplits().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "At least one payment split is required"));
+        }
+
+        com.serenevilla.pms.model.Booking booking = bookingRepository.findById(request.getBookingId())
+                .orElse(null);
+        if (booking == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Booking not found"));
+        }
+
+        double totalSplitInCurrency = 0.0;
+        for (com.serenevilla.pms.dto.SplitPaymentRequestDTO.SplitItemDTO item : request.getSplits()) {
+            if (item.getAmountInCurrency() == null || item.getAmountInCurrency() <= 0) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Each split payment amount must be greater than 0"));
+            }
+            if (item.getPaymentMethod() == null || item.getPaymentMethod().trim().isEmpty()) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Each split item must specify a paymentMethod"));
+            }
+            totalSplitInCurrency += item.getAmountInCurrency();
+        }
+
+        String splitGroupId = java.util.UUID.randomUUID().toString();
+        boolean isFinalType = "FINAL".equalsIgnoreCase(request.getPaymentType());
+        String currency = request.getCurrency() != null && !request.getCurrency().trim().isEmpty()
+                ? request.getCurrency().trim().toUpperCase()
+                : (booking.getCurrency() != null ? booking.getCurrency().toUpperCase() : "USD");
+        double exRate = (request.getExchangeRate() != null && request.getExchangeRate() > 0)
+                ? request.getExchangeRate()
+                : 1.0;
+        if ("LKR".equalsIgnoreCase(currency)) {
+            exRate = 1.0;
+        }
+        java.time.LocalDate payDate = request.getPaymentDate() != null ? request.getPaymentDate() : java.time.LocalDate.now();
+        LocalDateTime now = LocalDateTime.now();
+        Long enforcedPropertyId = booking.getPropertyId() != null ? booking.getPropertyId() : 1L;
+        Long regId = request.getGuestRegistrationId() != null ? request.getGuestRegistrationId() : booking.getGuestRegistrationId();
+
+        List<Payment> savedPayments = new java.util.ArrayList<>();
+        String sharedReceiptNumber = null;
+
+        for (int i = 0; i < request.getSplits().size(); i++) {
+            com.serenevilla.pms.dto.SplitPaymentRequestDTO.SplitItemDTO item = request.getSplits().get(i);
+            Payment p = new Payment();
+            p.setPropertyId(enforcedPropertyId);
+            p.setBookingId(booking.getId());
+            p.setGuestRegistrationId(regId);
+            p.setSplitGroupId(splitGroupId);
+            p.setIsSplitPayment(true);
+            p.setPaymentMethod(item.getPaymentMethod().trim());
+            p.setPaymentType(isFinalType ? "FINAL" : "ADVANCE");
+            p.setAdvancePayment(!isFinalType);
+            p.setAccountantTransferStatus(com.serenevilla.pms.model.AccountantTransferStatus.NONE);
+            p.setCurrency(currency);
+            p.setCurrencyCode(currency);
+            p.setExchangeRate(exRate);
+            p.setAmountInCurrency(item.getAmountInCurrency());
+            p.setAmount(item.getAmountInCurrency());
+            double lkrAmt = item.getAmountInCurrency() * exRate;
+            p.setAmountLkr(lkrAmt);
+            p.setConvertedAmountLkr(lkrAmt);
+            p.setPaymentDate(payDate);
+            p.setCreatedAt(now);
+            p.setCreatedBy(request.getCreatedBy() != null ? request.getCreatedBy() : "Front Office");
+            p.setReferenceNumber(item.getReferenceNumber());
+
+            StringBuilder remarksBuilder = new StringBuilder();
+            if (request.getRemarks() != null && !request.getRemarks().trim().isEmpty()) {
+                remarksBuilder.append(request.getRemarks().trim()).append(" ");
+            }
+            if (item.getCardFee() != null && item.getCardFee() > 0) {
+                remarksBuilder.append(String.format("[Bank Charges: %.2f] ", item.getCardFee()));
+            }
+            if (i == 0 && request.getOtherCharges() != null && request.getOtherCharges() > 0) {
+                remarksBuilder.append(String.format("[Other Charges: %.2f] ", request.getOtherCharges()));
+            }
+            p.setRemarks(remarksBuilder.toString().trim());
+
+            if (sharedReceiptNumber != null) {
+                p.setReceiptNumber(sharedReceiptNumber);
+            }
+
+            Payment saved = paymentRepository.save(p);
+
+            if (i == 0) {
+                try {
+                    com.serenevilla.pms.model.Receipt r = receiptService.getOrCreateAdvanceReceipt(saved);
+                    if (r != null && r.getReceiptNumber() != null) {
+                        sharedReceiptNumber = r.getReceiptNumber();
+                        saved.setReceiptNumber(sharedReceiptNumber);
+                    }
+                } catch (Exception e) {
+                    System.err.println("Note: split receipt generation: " + e.getMessage());
+                }
+            }
+            savedPayments.add(saved);
+        }
+
+        syncBookingAndRegistrationStatus(booking.getId(), regId, isFinalType);
+
+        if (webSocketHandler != null) {
+            webSocketHandler.broadcast("update");
+        }
+        return ResponseEntity.ok(Map.of(
+                "splitGroupId", splitGroupId,
+                "receiptNumber", sharedReceiptNumber != null ? sharedReceiptNumber : "",
+                "totalSplitInCurrency", totalSplitInCurrency,
+                "payments", savedPayments
+        ));
+    }
+
     @GetMapping("/booking/{bookingId}")
     public ResponseEntity<List<Payment>> getPaymentsByBooking(
             @PathVariable(name = "bookingId") Long bookingId,

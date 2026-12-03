@@ -116,6 +116,9 @@ public class ReceiptService {
         if (rPropId == null) rPropId = 1L;
 
         Optional<Receipt> existingOpt = receiptRepository.findByPaymentId(payment.getId());
+        if (existingOpt.isEmpty() && payment.getSplitGroupId() != null && !payment.getSplitGroupId().trim().isEmpty()) {
+            existingOpt = receiptRepository.findBySplitGroupId(payment.getSplitGroupId());
+        }
         if (existingOpt.isPresent()) {
             Receipt existing = existingOpt.get();
             if (existing.getPropertyId() == null || !rPropId.equals(existing.getPropertyId())) {
@@ -154,6 +157,7 @@ public class ReceiptService {
         newReceipt.setPaymentId(payment.getId());
         newReceipt.setBookingId(payment.getBookingId() != null ? payment.getBookingId() : 0L);
         newReceipt.setPropertyId(rPropId);
+        newReceipt.setSplitGroupId(payment.getSplitGroupId());
         newReceipt.setReceiptType("ADVANCE");
         newReceipt.setReceiptNumber(receiptNumber);
         newReceipt.setGeneratedAt(targetDt);

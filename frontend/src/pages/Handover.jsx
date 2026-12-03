@@ -1114,7 +1114,14 @@ const Handover = () => {
                                           </div>
                                           <div className="flex justify-between">
                                             <span className="text-slate-400">Method:</span>
-                                            <strong className="text-slate-800">{p.paymentMethod || 'Cash'}</strong>
+                                            <strong className="text-slate-800 flex items-center gap-1.5">
+                                              {p.paymentMethod || 'Cash'}
+                                              {(p.splitGroupId || p.isSplitPayment) && (
+                                                <span className="px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-indigo-100 text-indigo-700 rounded">
+                                                  SPLIT
+                                                </span>
+                                              )}
+                                            </strong>
                                           </div>
                                           <div className="flex justify-between">
                                             <span className="text-slate-400">Paid At:</span>

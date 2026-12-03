@@ -43,6 +43,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import AdvanceReceiptPrint from '../components/AdvanceReceiptPrint';
+import SplitPaymentSection from '../components/SplitPaymentSection';
 import ReservationConfirmationPrint from '../components/ReservationConfirmationPrint';
 import AdvanceRequestPrint from '../components/AdvanceRequestPrint';
 import { COUNTRIES } from '../data/countriesAndNationalities';
@@ -761,6 +762,11 @@ const Reservations = () => {
     paymentDate: new Date().toISOString().split('T')[0],
     slipPath: ''
   });
+  const [isSplitPayment, setIsSplitPayment] = useState(false);
+  const [splitRows, setSplitRows] = useState([
+    { paymentMethod: 'Cash', amountInCurrency: '', cardFee: '', referenceNumber: '' },
+    { paymentMethod: 'Card', amountInCurrency: '', cardFee: '', referenceNumber: '' }
+  ]);
   const [receiptData, setReceiptData] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedPaymentForReceipt, setSelectedPaymentForReceipt] = useState(null);
@@ -2064,6 +2070,52 @@ const Reservations = () => {
 
     setSavingPayment(true);
     try {
+      if (isSplitPayment) {
+        const validSplits = splitRows.filter(r => parseFloat(r.amountInCurrency) > 0);
+        if (validSplits.length < 2) {
+          toast.error('Please enter amounts for at least 2 payment methods in Split Payment mode.');
+          setSavingPayment(false);
+          return;
+        }
+        const splitPayload = {
+          bookingId: booking.id,
+          guestRegistrationId: selectedReg.id,
+          propertyId: booking.propertyId || currentProperty?.id || 2,
+          paymentType: isFull ? 'FINAL' : 'ADVANCE',
+          currency: actualCurrency,
+          exchangeRate: actualExchangeRate,
+          paymentDate: paymentForm.paymentDate || new Date().toISOString().split('T')[0],
+          otherCharges: parseFloat(paymentForm.otherCharges) || 0,
+          remarks: paymentForm.remarks || '',
+          createdBy: user.username,
+          splits: validSplits.map(r => ({
+            paymentMethod: r.paymentMethod,
+            amountInCurrency: parseFloat(r.amountInCurrency),
+            cardFee: r.paymentMethod === 'Card' ? (parseFloat(r.cardFee) || 0) : 0,
+            referenceNumber: r.referenceNumber || ''
+          }))
+        };
+        const res = await fetch(`${API_BASE}/payments/split`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(splitPayload)
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.message || 'Failed to save split payment');
+        }
+        toast.success('Split payment recorded successfully!');
+        setIsSplitPayment(false);
+        setSplitRows([
+          { paymentMethod: 'Cash', amountInCurrency: '', cardFee: '', referenceNumber: '' },
+          { paymentMethod: 'Card', amountInCurrency: '', cardFee: '', referenceNumber: '' }
+        ]);
+        await fetchPaymentsForBooking(booking.id);
+        if (typeof fetchData === 'function') await fetchData();
+        setSavingPayment(false);
+        return;
+      }
+
       const res = await fetch(`${API_BASE}/payments/advance`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3541,27 +3593,38 @@ const Reservations = () => {
                                 </div>
                               </>
                             )}
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Payment Method</label>
-                              <select
-                                value={paymentForm.paymentMethod}
-                                onChange={(e) => {
-                                  const method = e.target.value;
-                                  const fee = method === 'Card' ? (parseFloat(paymentForm.amount) || 0) * 0.03 : '';
-                                  setPaymentForm({ 
-                                    ...paymentForm, 
-                                    paymentMethod: method,
-                                    cardFee: fee !== '' ? fee.toFixed(2) : ''
-                                  });
-                                }}
-                                className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 font-medium text-slate-700 focus:outline-none"
-                              >
-                                <option value="Cash">Cash</option>
-                                <option value="Card">Card</option>
-                                <option value="Bank Transfer">Bank Transfer</option>
-                                <option value="Other">Other</option>
-                              </select>
-                            </div>
+                            <SplitPaymentSection
+                              isSplitMode={isSplitPayment}
+                              setIsSplitMode={setIsSplitPayment}
+                              splits={splitRows}
+                              setSplits={setSplitRows}
+                              currencyCode={paymentForm.currencyCode || bCurr || 'USD'}
+                              totalDue={parseFloat(paymentForm.amount) || 0}
+                            />
+
+                            {!isSplitPayment && (
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Payment Method</label>
+                                <select
+                                  value={paymentForm.paymentMethod}
+                                  onChange={(e) => {
+                                    const method = e.target.value;
+                                    const fee = method === 'Card' ? (parseFloat(paymentForm.amount) || 0) * 0.03 : '';
+                                    setPaymentForm({ 
+                                      ...paymentForm, 
+                                      paymentMethod: method,
+                                      cardFee: fee !== '' ? fee.toFixed(2) : ''
+                                    });
+                                  }}
+                                  className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 font-medium text-slate-700 focus:outline-none"
+                                >
+                                  <option value="Cash">Cash</option>
+                                  <option value="Card">Card</option>
+                                  <option value="Bank Transfer">Bank Transfer</option>
+                                  <option value="Other">Other</option>
+                                </select>
+                              </div>
+                            )}
 
                             <div>
                               <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Payment Date</label>
@@ -4285,11 +4348,22 @@ const Reservations = () => {
           const shareCheckIn = rawCheckIn.replace(/-/g, '.');
           const shareCheckOut = rawCheckOut.replace(/-/g, '.');
 
+          const paymentMethodDisplay = (() => {
+            const sId = selectedPaymentForReceipt?.splitGroupId;
+            if (sId && Array.isArray(advancePayments)) {
+              const siblings = advancePayments.filter(p => p.splitGroupId === sId);
+              if (siblings.length > 1) {
+                return siblings.map(p => `${p.paymentMethod} (${Number(p.amountInCurrency || p.amount || 0).toFixed(2)})`).join(' + ');
+              }
+            }
+            return selectedPaymentForReceipt.paymentMethod;
+          })();
+
           let text = '';
           if (isFinalPayment) {
-            text = `🌴 SERENE VILLA – FINAL PAYMENT RECEIPT 🌴\n\nDear, Mr./Mrs., ${selectedReg.guestName || 'Guest'}\n\nThank you for your payment! 😊\nPlease find your official payment receipt below:\n\n📄 Receipt No: ${receiptData.receiptNumber}\n🔖 Booking Ref: ${associatedBooking.bookingNumber}\n🗓 Check-in & Check-out: ${checkInOutFormatted}\n🌙 Stay: ${nightsCount} ${nightsCount === 1 ? 'Night' : 'Nights'}\n\n💳 Payment Method: ${selectedPaymentForReceipt.paymentMethod}\n💵 Amount Paid: ${amountPaidStr}\n💰 Remaining Balance: ${balanceStr}\n\nWe look forward to welcoming you to Serene Villa (Pvt) Ltd - Hiriketiya! 🌴😊\n\nBest regards,\nReservation Department\nSerene Villa (Pvt) Ltd - Hiriketiya`;
+            text = `🌴 SERENE VILLA – FINAL PAYMENT RECEIPT 🌴\n\nDear, Mr./Mrs., ${selectedReg.guestName || 'Guest'}\n\nThank you for your payment! 😊\nPlease find your official payment receipt below:\n\n📄 Receipt No: ${receiptData.receiptNumber}\n🔖 Booking Ref: ${associatedBooking.bookingNumber}\n🗓 Check-in & Check-out: ${checkInOutFormatted}\n🌙 Stay: ${nightsCount} ${nightsCount === 1 ? 'Night' : 'Nights'}\n\n💳 Payment Method: ${paymentMethodDisplay}\n💵 Amount Paid: ${amountPaidStr}\n💰 Remaining Balance: ${balanceStr}\n\nWe look forward to welcoming you to Serene Villa (Pvt) Ltd - Hiriketiya! 🌴😊\n\nBest regards,\nReservation Department\nSerene Villa (Pvt) Ltd - Hiriketiya`;
           } else {
-            text = `🌴 *SERENE VILLA - ${receiptTitle.toUpperCase()}* 🌴\n\nDear Mr./Mrs. *${selectedReg.guestName || 'Guest'}*,\n\nThank you for your payment! Here is your official payment receipt:\n\n📄 *Receipt No:* ${receiptData.receiptNumber}\n🔖 *Booking Ref:* ${associatedBooking.bookingNumber}\n🗓 *Check-in - Check-out:* ${shareCheckIn} to ${shareCheckOut}\n🌙 *Stay:* ${nightsCount} ${nightsCount === 1 ? 'Night' : 'Nights'}${isExtraNight ? ' (Extra Night)' : ''}\n\n💳 *Payment Method:* ${selectedPaymentForReceipt.paymentMethod}\n💵 *Amount Paid:* ${amountPaidStr}\n💰 *Remaining Balance:* ${balanceStr}\n\nWe look forward to welcoming you to Serene Villa! 😊\n\nBest regards,\n*Reservation Department*\nSerene Villa (Pvt) Ltd - Hiriketiya`;
+            text = `🌴 *SERENE VILLA - ${receiptTitle.toUpperCase()}* 🌴\n\nDear Mr./Mrs. *${selectedReg.guestName || 'Guest'}*,\n\nThank you for your payment! Here is your official payment receipt:\n\n📄 *Receipt No:* ${receiptData.receiptNumber}\n🔖 *Booking Ref:* ${associatedBooking.bookingNumber}\n🗓 *Check-in - Check-out:* ${shareCheckIn} to ${shareCheckOut}\n🌙 *Stay:* ${nightsCount} ${nightsCount === 1 ? 'Night' : 'Nights'}${isExtraNight ? ' (Extra Night)' : ''}\n\n💳 *Payment Method:* ${paymentMethodDisplay}\n💵 *Amount Paid:* ${amountPaidStr}\n💰 *Remaining Balance:* ${balanceStr}\n\nWe look forward to welcoming you to Serene Villa! 😊\n\nBest regards,\n*Reservation Department*\nSerene Villa (Pvt) Ltd - Hiriketiya`;
           }
 
           let rawPhone = selectedReg?.whatsappNumber || selectedReg?.whatsAppNumber || selectedReg?.mobileNumber || selectedReg?.phone || associatedBooking?.contactNumber || associatedBooking?.phone || '';

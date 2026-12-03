@@ -32,6 +32,9 @@ public class Receipt {
     @Column(name = "receipt_type")
     private String receiptType = "ADVANCE";
 
+    @Column(name = "split_group_id", length = 64)
+    private String splitGroupId;
+
     private LocalDateTime generatedAt = LocalDateTime.now();
 
     private String generatedBy;

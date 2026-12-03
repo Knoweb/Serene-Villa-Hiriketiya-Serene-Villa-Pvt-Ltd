@@ -95,6 +95,17 @@ public class DatabaseSeeder implements CommandLineRunner {
             System.err.println("Property auto-healing migration note: " + e.getMessage());
         }
 
+        // Migration: Ensure split payment columns exist on payments and receipts
+        try {
+            jdbcTemplate.execute("ALTER TABLE payments ADD COLUMN split_group_id VARCHAR(64) NULL");
+        } catch (Exception ignored) {}
+        try {
+            jdbcTemplate.execute("ALTER TABLE payments ADD COLUMN is_split_payment BOOLEAN DEFAULT FALSE");
+        } catch (Exception ignored) {}
+        try {
+            jdbcTemplate.execute("ALTER TABLE receipts ADD COLUMN split_group_id VARCHAR(64) NULL");
+        } catch (Exception ignored) {}
+
         // Migration: Update manually created reservations with created_by = 'Staff'
         try {
             int updatedRows = jdbcTemplate.update(

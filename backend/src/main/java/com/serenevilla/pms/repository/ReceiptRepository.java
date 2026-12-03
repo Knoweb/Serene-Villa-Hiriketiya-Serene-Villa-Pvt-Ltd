@@ -10,6 +10,7 @@ import java.util.Optional;
 
 public interface ReceiptRepository extends JpaRepository<Receipt, Long> {
     Optional<Receipt> findByPaymentId(Long paymentId);
+    Optional<Receipt> findBySplitGroupId(String splitGroupId);
 
     boolean existsByReceiptNumber(String receiptNumber);
 
