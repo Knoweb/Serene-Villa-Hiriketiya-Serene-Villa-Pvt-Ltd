@@ -269,7 +269,7 @@ const Discounts = () => {
               }`}
             >
               <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
-              <span>Charge Deletions</span>
+              <span>Extra Bill Deletions</span>
               {chargeDeletionRequests.filter(r => r.status === 'PENDING').length > 0 && (
                 <span className="px-1.5 py-0.2 bg-amber-600 text-white rounded-full text-[10px]">
                   {chargeDeletionRequests.filter(r => r.status === 'PENDING').length}
@@ -279,7 +279,7 @@ const Discounts = () => {
           </div>
 
           {/* Admin Clear All History Button */}
-          {isAdmin && (
+          {isAdmin && activeTab !== 'CHARGE_DELETIONS' && (
             <button
               onClick={() => handleClearHistory(activeTab)}
               title="Clear all records in current tab"
@@ -291,7 +291,7 @@ const Discounts = () => {
         </div>
       </div>
 
-      {activeTab === 'DISCOUNTS' ? (
+      {activeTab === 'DISCOUNTS' && (
         <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
           {loadingDiscounts ? (
             <div className="p-8 text-center text-slate-400 font-semibold">Loading discount requests...</div>
@@ -370,7 +370,9 @@ const Discounts = () => {
             </table>
           )}
         </div>
-      ) : (
+      )}
+
+      {activeTab === 'DELETIONS' && (
         /* Delete Requests Table */
         <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
           {loadingDeletes ? (
@@ -456,7 +458,7 @@ const Discounts = () => {
       {activeTab === 'CHARGE_DELETIONS' && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2 bg-slate-50">
-            <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider">Extra Night / Extra Person Deletion Requests</h2>
+            <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider">EXTRA NIGHT / EXTRA PERSON BILL DELETION REQUESTS</h2>
             <div className="flex items-center gap-2">
               <select
                 value={chargePropFilter}
