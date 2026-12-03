@@ -2110,8 +2110,6 @@ const Reservations = () => {
           { paymentMethod: 'Cash', amountInCurrency: '', cardFee: '', referenceNumber: '' },
           { paymentMethod: 'Card', amountInCurrency: '', cardFee: '', referenceNumber: '' }
         ]);
-        await fetchPaymentsForBooking(booking.id);
-        if (typeof fetchData === 'function') await fetchData();
         setSavingPayment(false);
         return;
       }

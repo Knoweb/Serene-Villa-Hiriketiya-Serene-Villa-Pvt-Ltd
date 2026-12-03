@@ -1524,8 +1524,8 @@ const Registrations = () => {
           guestRegistrationId: selectedReg.id,
           propertyId: booking.propertyId || currentProperty?.id || 1,
           paymentType: isFull ? 'FINAL' : 'ADVANCE',
-          currency: actualCurrency,
-          exchangeRate: actualExchangeRate,
+          currency: paymentForm.currencyCode || 'USD',
+          exchangeRate: parseFloat(paymentForm.exchangeRate) || 1,
           paymentDate: paymentForm.paymentDate || new Date().toISOString().split('T')[0],
           otherCharges: parseFloat(paymentForm.otherCharges) || 0,
           remarks: paymentForm.remarks || '',
@@ -1552,8 +1552,6 @@ const Registrations = () => {
           { paymentMethod: 'Cash', amountInCurrency: '', cardFee: '', referenceNumber: '' },
           { paymentMethod: 'Card', amountInCurrency: '', cardFee: '', referenceNumber: '' }
         ]);
-        await fetchPaymentsForBooking(booking.id);
-        if (typeof fetchData === 'function') await fetchData();
         setSavingPayment(false);
         return;
       }
@@ -3638,7 +3636,7 @@ const Registrations = () => {
                               setIsSplitMode={setIsSplitPayment}
                               splits={splitRows}
                               setSplits={setSplitRows}
-                              currencyCode={paymentForm.currencyCode || bCurr || 'USD'}
+                              currencyCode={paymentForm.currencyCode || 'USD'}
                               totalDue={parseFloat(paymentForm.amount) || 0}
                             />
 

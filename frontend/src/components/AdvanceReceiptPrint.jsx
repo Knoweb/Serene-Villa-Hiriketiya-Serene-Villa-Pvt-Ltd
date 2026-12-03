@@ -301,8 +301,8 @@ const AdvanceReceiptPrint = React.forwardRef(({ receiptData, selectedPaymentForR
               <span className="font-bold text-emerald-800 uppercase tracking-wide">
                 {(() => {
                   const sId = selectedPaymentForReceipt?.splitGroupId;
-                  if (sId && Array.isArray(bookingPayments)) {
-                    const siblings = bookingPayments.filter(p => p.splitGroupId === sId);
+                  if (sId && Array.isArray(payments)) {
+                    const siblings = payments.filter(p => p.splitGroupId === sId);
                     if (siblings.length > 1) {
                       return siblings.map(p => `${p.paymentMethod} (${Number(p.amountInCurrency || p.amount || 0).toFixed(2)})`).join(' + ');
                     }
@@ -456,8 +456,8 @@ const AdvanceReceiptPrint = React.forwardRef(({ receiptData, selectedPaymentForR
               <span className="font-bold font-mono text-emerald-800 uppercase px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 rounded text-[10px]">
                 {(() => {
                   const sId = selectedPaymentForReceipt?.splitGroupId;
-                  if (sId && Array.isArray(bookingPayments)) {
-                    const siblings = bookingPayments.filter(p => p.splitGroupId === sId);
+                  if (sId && Array.isArray(payments)) {
+                    const siblings = payments.filter(p => p.splitGroupId === sId);
                     if (siblings.length > 1) {
                       return siblings.map(p => `${p.paymentMethod} (${Number(p.amountInCurrency || p.amount || 0).toFixed(2)})`).join(' + ');
                     }
