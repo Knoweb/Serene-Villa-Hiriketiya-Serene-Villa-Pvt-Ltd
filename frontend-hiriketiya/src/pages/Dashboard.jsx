@@ -462,7 +462,7 @@ const Dashboard = () => {
                             </span>
                           </td>
                           <td className="py-3.5">
-                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap inline-block ${
                               g.regStatus === 'CheckedIn'
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : g.regStatus === 'CheckedOut'
@@ -475,7 +475,7 @@ const Dashboard = () => {
                             </span>
                           </td>
                           <td className="py-3.5">
-                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap inline-block ${
                               g.status === 'Paid' 
                                 ? 'bg-emerald-100 text-emerald-800' 
                                 : g.status === 'Pending' 
