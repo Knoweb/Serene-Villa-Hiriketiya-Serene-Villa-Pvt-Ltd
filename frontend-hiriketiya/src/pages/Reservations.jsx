@@ -2004,6 +2004,10 @@ const Reservations = () => {
     if (!actualExchangeRate || actualExchangeRate <= 0) {
       alert('Please enter a valid exchange rate.'); return;
     }
+    if (actualCurrency !== 'LKR' && actualExchangeRate <= 1) {
+      toast.error('Please enter a valid exchange rate (> 1) for foreign currency.');
+      return;
+    }
 
     const otherCharges = parseFloat(paymentForm.otherCharges) || 0;
     const netAmount = Math.max(0, actualAmount - otherCharges);

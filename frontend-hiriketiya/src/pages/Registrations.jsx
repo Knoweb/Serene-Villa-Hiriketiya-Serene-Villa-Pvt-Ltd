@@ -1463,6 +1463,10 @@ const Registrations = () => {
     // Calculate total paid in booking currency
     let currentPaidInBookingCurrency = 0;
     getVisiblePayments(advancePayments).forEach(p => {
+      if (p.baseEquivalentAmount != null && !isNaN(p.baseEquivalentAmount) && parseFloat(p.baseEquivalentAmount) > 0) {
+        currentPaidInBookingCurrency += parseFloat(p.baseEquivalentAmount);
+        return;
+      }
       const pCurr = p.currencyCode || p.currency || bookingCurrency;
       let pAmt = p.amountInCurrency != null && !isNaN(p.amountInCurrency) ? parseFloat(p.amountInCurrency) : (p.amount != null && !isNaN(p.amount) ? parseFloat(p.amount) : 0);
       if (pCurr.toUpperCase() === bookingCurrency.toUpperCase()) {
@@ -1471,7 +1475,9 @@ const Registrations = () => {
         const rate = parseFloat(p.exchangeRate || exRate || 1);
         if (rate > 0) currentPaidInBookingCurrency += (p.convertedAmountLkr || p.amountLkr || pAmt) / rate;
       } else {
-        currentPaidInBookingCurrency += pAmt;
+        const bRate = parseFloat(exRate || p.exchangeRate || 1);
+        const lkrVal = parseFloat(p.convertedAmountLkr || p.amountLkr || (pAmt * (parseFloat(p.exchangeRate) || 1)));
+        currentPaidInBookingCurrency += (bRate > 0 && lkrVal > 0) ? (lkrVal / bRate) : pAmt;
       }
     });
 

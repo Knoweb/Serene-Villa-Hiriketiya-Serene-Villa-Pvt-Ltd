@@ -134,20 +134,35 @@ public class PaymentController {
     }
 
     @PostMapping
-    public ResponseEntity<Payment> recordPayment(@RequestBody Payment payment) {
+    public ResponseEntity<?> recordPayment(@RequestBody Payment payment) {
         if (payment.getAccountantTransferStatus() == null) {
             payment.setAccountantTransferStatus(com.serenevilla.pms.model.AccountantTransferStatus.NONE);
         }
         enforcePropertyId(payment);
+        String pCurr = payment.getCurrency() != null ? payment.getCurrency().trim().toUpperCase() : "LKR";
         // Compute LKR equivalent at standard rate or custom rate
         double rate = 1.0;
-        if (!"LKR".equalsIgnoreCase(payment.getCurrency())) {
-            rate = exchangeRateRepository.findByCurrencyCode(payment.getCurrency())
+        if (!"LKR".equalsIgnoreCase(pCurr)) {
+            rate = exchangeRateRepository.findByCurrencyCode(pCurr)
                     .map(ExchangeRate::getRate)
                     .orElse(payment.getExchangeRate());
+            if (rate <= 1.0) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Valid exchange rate (> 1.0) is required for foreign currency"));
+            }
         }
         payment.setExchangeRate(rate);
-        payment.setAmountLkr(payment.getAmountInCurrency() * rate);
+        double lkrAmt = "LKR".equalsIgnoreCase(pCurr) ? payment.getAmountInCurrency() : (payment.getAmountInCurrency() * rate);
+        payment.setAmountLkr(lkrAmt);
+        payment.setConvertedAmountLkr(lkrAmt);
+        if (payment.getBaseEquivalentAmount() == null && payment.getBookingId() != null) {
+            bookingRepository.findById(payment.getBookingId()).ifPresent(b -> {
+                String bCurr = b.getCurrency() != null ? b.getCurrency().trim().toUpperCase() : "USD";
+                double baseEq = pCurr.equalsIgnoreCase(bCurr)
+                        ? payment.getAmountInCurrency()
+                        : ("LKR".equalsIgnoreCase(bCurr) ? lkrAmt : (rate > 0 ? lkrAmt / rate : payment.getAmountInCurrency()));
+                payment.setBaseEquivalentAmount(baseEq);
+            });
+        }
         Payment saved = paymentRepository.save(payment);
 
         if (saved.getReceiptNumber() == null || saved.getReceiptNumber().trim().isEmpty() || saved.getReceiptNumber().startsWith("REC-") || !saved.getReceiptNumber().matches("^\\d{2}-\\d{3,}$")) {
@@ -218,6 +233,9 @@ public class PaymentController {
             } else {
                 return ResponseEntity.badRequest().body(Map.of("message", "Exchange rate is required for foreign currency conversion"));
             }
+        }
+        if (!"LKR".equalsIgnoreCase(currency) && exRate <= 1.0) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Valid exchange rate (> 1.0) is required for foreign currency"));
         }
         java.time.LocalDate payDate = request.getPaymentDate() != null ? request.getPaymentDate() : java.time.LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
@@ -379,14 +397,24 @@ public class PaymentController {
                     } catch (Exception ignored) {}
                 }
                 if (pExRate <= 0 && (!"LKR".equalsIgnoreCase(pCurr) || !"LKR".equalsIgnoreCase(bCurr))) {
-                    return ResponseEntity.badRequest().build();
+                    return ResponseEntity.badRequest().body(Map.of("message", "Exchange rate is required for foreign currency conversion"));
+                }
+                if (!"LKR".equalsIgnoreCase(pCurr) && pExRate <= 1.0) {
+                    return ResponseEntity.badRequest().body(Map.of("message", "Valid exchange rate (> 1.0) is required for foreign currency"));
                 }
                 if (pExRate <= 0) {
                     pExRate = 1.0;
                     payment.setExchangeRate(1.0);
                 }
+                double pAmt = payment.getAmountInCurrency() > 0 ? payment.getAmountInCurrency() : (payment.getAmount() != null ? payment.getAmount() : 0.0);
+                double computedLkr = "LKR".equalsIgnoreCase(pCurr) ? pAmt : (pAmt * pExRate);
+                if (payment.getAmountLkr() <= 0) {
+                    payment.setAmountLkr(computedLkr);
+                }
+                if (payment.getConvertedAmountLkr() == null || payment.getConvertedAmountLkr() <= 0) {
+                    payment.setConvertedAmountLkr(computedLkr);
+                }
                 if (payment.getBaseEquivalentAmount() == null) {
-                    double pAmt = payment.getAmountInCurrency() > 0 ? payment.getAmountInCurrency() : (payment.getAmount() != null ? payment.getAmount() : 0.0);
                     double pLkr = payment.getConvertedAmountLkr() != null && payment.getConvertedAmountLkr() > 0 ? payment.getConvertedAmountLkr() : payment.getAmountLkr();
                     double baseEq = pCurr.equalsIgnoreCase(bCurr)
                             ? pAmt
