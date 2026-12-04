@@ -155,11 +155,12 @@ public class PaymentController {
         payment.setAmountLkr(lkrAmt);
         payment.setConvertedAmountLkr(lkrAmt);
         if (payment.getBaseEquivalentAmount() == null && payment.getBookingId() != null) {
+            final double finalRate = rate;
             bookingRepository.findById(payment.getBookingId()).ifPresent(b -> {
                 String bCurr = b.getCurrency() != null ? b.getCurrency().trim().toUpperCase() : "USD";
                 double baseEq = pCurr.equalsIgnoreCase(bCurr)
                         ? payment.getAmountInCurrency()
-                        : ("LKR".equalsIgnoreCase(bCurr) ? lkrAmt : (rate > 0 ? lkrAmt / rate : payment.getAmountInCurrency()));
+                        : ("LKR".equalsIgnoreCase(bCurr) ? lkrAmt : (finalRate > 0 ? lkrAmt / finalRate : payment.getAmountInCurrency()));
                 payment.setBaseEquivalentAmount(baseEq);
             });
         }
@@ -330,7 +331,7 @@ public class PaymentController {
     }
 
     @PostMapping("/advance")
-    public ResponseEntity<Payment> createAdvancePayment(@RequestBody Payment payment) {
+    public ResponseEntity<?> createAdvancePayment(@RequestBody Payment payment) {
         boolean isFinalType = "FINAL".equalsIgnoreCase(payment.getPaymentType()) || Boolean.FALSE.equals(payment.getIsAdvancePayment());
         if (isFinalType) {
             payment.setAdvancePayment(false);
