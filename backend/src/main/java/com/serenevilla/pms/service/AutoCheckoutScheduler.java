@@ -23,8 +23,8 @@ public class AutoCheckoutScheduler {
         try {
             java.time.LocalDate colomboToday = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Colombo"));
             int updated = jdbcTemplate.update(
-                "UPDATE guest_registrations SET stay_status = 'Checked Out' " +
-                "WHERE stay_status IN ('Pending', 'Checked In') " +
+                "UPDATE guest_registrations SET registration_status = 'CheckedOut' " +
+                "WHERE (registration_status IS NULL OR registration_status IN ('Pending', 'CheckedIn', 'Checked In')) " +
                 "AND check_out_date IS NOT NULL AND check_out_date < ?",
                 colomboToday
             );
