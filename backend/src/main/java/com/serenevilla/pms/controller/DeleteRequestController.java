@@ -67,7 +67,7 @@ public class DeleteRequestController {
 
     // Approve delete request (Admin Only) -> Cascades delete to registration/booking
     @PutMapping("/{id}/approve")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'MANAGER')")
     @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> approveDeleteRequest(
             @PathVariable(name = "id") Long id,
@@ -133,7 +133,7 @@ public class DeleteRequestController {
 
     // Reject delete request (Admin Only)
     @PutMapping("/{id}/reject")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'MANAGER')")
     public ResponseEntity<?> rejectDeleteRequest(
             @PathVariable(name = "id") Long id,
             @RequestParam(name = "rejectedBy", defaultValue = "Admin") String rejectedBy) {

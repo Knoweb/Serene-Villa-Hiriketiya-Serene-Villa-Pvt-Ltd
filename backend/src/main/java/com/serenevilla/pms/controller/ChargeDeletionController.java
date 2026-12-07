@@ -164,7 +164,7 @@ public class ChargeDeletionController {
     }
 
     @PostMapping("/delete-requests/{requestId}/approve")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'MANAGER')")
     @Transactional
     public ResponseEntity<?> approveDeleteRequest(
             @PathVariable(name = "requestId") Long requestId,
@@ -197,7 +197,7 @@ public class ChargeDeletionController {
     }
 
     @PostMapping("/delete-requests/{requestId}/reject")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'MANAGER')")
     @Transactional
     public ResponseEntity<?> rejectDeleteRequest(
             @PathVariable(name = "requestId") Long requestId,
