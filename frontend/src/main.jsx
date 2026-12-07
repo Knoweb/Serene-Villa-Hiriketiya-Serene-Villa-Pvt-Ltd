@@ -7,7 +7,7 @@ import App from './App.jsx'
 const originalFetch = window.fetch.bind(window);
 window.fetch = (input, init = {}) => {
   try {
-    const rawUser = localStorage.getItem('user');
+    const rawUser = localStorage.getItem('pms_user') || localStorage.getItem('user');
     const parsed = rawUser ? JSON.parse(rawUser) : null;
     const token = parsed?.token || localStorage.getItem('pms_token');
     if (token) {
