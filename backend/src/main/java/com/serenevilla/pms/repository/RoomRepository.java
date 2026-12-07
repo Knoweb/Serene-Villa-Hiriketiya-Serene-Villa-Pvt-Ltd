@@ -9,4 +9,6 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     List<Room> findByPropertyId(Long propertyId);
     Optional<Room> findByPropertyIdAndRoomNumber(Long propertyId, String roomNumber);
     Optional<Room> findByRoomNumber(String roomNumber);
+    Optional<Room> findByRoomNumberAndPropertyId(String roomNumber, Long propertyId);
+    Optional<Room> findFirstByRoomNumber(String roomNumber);
 }

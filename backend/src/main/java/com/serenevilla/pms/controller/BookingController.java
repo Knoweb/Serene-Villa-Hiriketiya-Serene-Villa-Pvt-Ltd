@@ -18,6 +18,33 @@ public class BookingController {
     @Autowired
     private com.serenevilla.pms.repository.GuestRegistrationRepository guestRegistrationRepository;
 
+    public synchronized String generateNextBookingNumber(String prefix) {
+        String pfx = (prefix != null && !prefix.trim().isEmpty()) ? prefix.trim() : "D-";
+        long maxSuffix = 0;
+        List<Booking> all = bookingRepository.findAll();
+        for (Booking b : all) {
+            if (b.getBookingNumber() != null && b.getBookingNumber().startsWith(pfx)) {
+                String suffix = b.getBookingNumber().substring(pfx.length()).trim();
+                if (suffix.matches("\\d+")) {
+                    try {
+                        long val = Long.parseLong(suffix);
+                        if (val > maxSuffix) maxSuffix = val;
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        long nextNum = maxSuffix + 1;
+        while (bookingRepository.existsByBookingNumber(pfx + nextNum)) {
+            nextNum++;
+        }
+        return pfx + nextNum;
+    }
+
+    @GetMapping("/next-number")
+    public ResponseEntity<?> getNextBookingNumber(@RequestParam(name = "prefix", defaultValue = "D-") String prefix) {
+        return ResponseEntity.ok(java.util.Map.of("bookingNumber", generateNextBookingNumber(prefix)));
+    }
+
     @PostMapping
     public ResponseEntity<?> createBooking(@RequestBody Booking booking) {
         if (booking.getBookingNumber() != null && !booking.getBookingNumber().trim().isEmpty()) {

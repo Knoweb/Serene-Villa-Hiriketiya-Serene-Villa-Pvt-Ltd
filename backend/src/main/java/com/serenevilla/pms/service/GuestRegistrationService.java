@@ -433,7 +433,8 @@ public class GuestRegistrationService {
             String regStatus = savedReg.getRegistrationStatus();
             String allocatedRoomNumber = booking.getRoomNumber();
             if (allocatedRoomNumber != null && !allocatedRoomNumber.trim().isEmpty()) {
-                roomRepository.findByRoomNumber(allocatedRoomNumber.trim()).ifPresent(room -> {
+                Long regPropId = reg.getPropertyId() != null ? reg.getPropertyId() : 1L;
+                roomRepository.findByRoomNumberAndPropertyId(allocatedRoomNumber.trim(), regPropId).ifPresent(room -> {
                     if ("CheckedOut".equalsIgnoreCase(regStatus) || "Cancelled".equalsIgnoreCase(regStatus)) {
                         room.setStatus("Available");
                         roomRepository.save(room);

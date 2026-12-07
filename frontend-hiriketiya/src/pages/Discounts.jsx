@@ -66,7 +66,10 @@ const Discounts = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reviewedBy: user?.username || 'Admin' })
       });
-      if (!res.ok) throw new Error('Action failed');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || `Action failed (HTTP ${res.status})`);
+      }
       toast.success(`Charge deletion ${action.toLowerCase()}!`);
       fetchChargeDeletionRequests();
     } catch (err) {
