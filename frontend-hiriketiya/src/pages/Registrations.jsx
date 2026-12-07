@@ -1917,7 +1917,7 @@ const Registrations = () => {
                                 let displayStatus = 'Pending';
                                 let colorClass = 'bg-blue-100 text-blue-700';
 
-                                if (tot > 0 && totalPaid >= (tot - 0.05)) {
+                                if ((tot > 0 && totalPaid >= (tot - 0.05)) || (b?.paymentStatus && b.paymentStatus.toLowerCase() === 'paid')) {
                                   displayStatus = 'Paid';
                                   colorClass = 'bg-emerald-100 text-emerald-800 font-black';
                                 } else if (totalPaid > 0) {
